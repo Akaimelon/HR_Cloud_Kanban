@@ -5,6 +5,9 @@
  */
 return array(
 
+	// Validation などのメッセージを lang/ja から読むため。ja にないファイルは en を使う
+	'language' => 'ja',
+
 	'security' => array(
 		/**
 		 * CSRFトークンを24時間使い続ける
