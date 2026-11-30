@@ -4,7 +4,7 @@
  */
 class Controller_Auth extends Controller_Base
 {
-	protected $public_actions = array('register');
+	protected $public_actions = array('register', 'login');
 
 	public function before()
 	{
@@ -71,6 +71,34 @@ class Controller_Auth extends Controller_Base
 		$user = Model_User::authenticate($email, $password);
 
 		return $user === null ? null : (int) $user['id'];
+	}
+
+	public function get_login()
+	{
+		return $this->show_form('auth/login', 'ログイン');
+	}
+
+	public function post_login()
+	{
+		$val = $this->validation();
+		$user = $val->run()
+			? Model_User::authenticate($val->validated('email'), $val->validated('password'))
+			: null;
+
+		if ($user === null)
+		{
+			// 未登録かパスワード違いかを区別しない。ただし登録済みかは登録画面で分かるので、隠しきれてはいない
+			return $this->show_form('auth/login', 'ログイン', array('メールアドレスかパスワードが違います'));
+		}
+
+		Guard::login($user['id']);
+		return $this->redirect_to('boards');
+	}
+
+	public function post_logout()
+	{
+		Guard::logout();
+		return $this->redirect_to('auth/login');
 	}
 
 	/**
