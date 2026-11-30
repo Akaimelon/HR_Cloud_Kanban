@@ -22,6 +22,23 @@ class Test_Controller_Auth extends TestCase
 		parent::tearDown();
 	}
 
+	public function test_ログイン中にログイン画面を開くとボード一覧へ転送する()
+	{
+		$user_id = Model_User::create('taro@example.com', 'correct-password');
+		$this->assertNotNull($user_id, 'テスト用のユーザーを作れなかった（同じメールアドレスが残っている？）');
+		Guard::login($user_id);
+
+		try
+		{
+			Request::forge('auth/login')->execute();
+			$this->fail('転送されなかった');
+		}
+		catch (HttpRedirectException $e)
+		{
+			$this->assertSame('boards', $e->uri());
+		}
+	}
+
 	/**
 	 * 登録ボタンのダブルクリックで、1回目の登録が済んだあとに2回目が届いた場合を再現する
 	 */
@@ -75,6 +92,8 @@ class Test_Controller_Auth extends TestCase
 			'登録・メールアドレス'     => array('register', array('a'), 'correct-password', ''),
 			'登録・入れ子の配列'       => array('register', array('a' => array('b' => '1')), array('x'), ''),
 			'登録・パスワード'         => array('register', 'taro@example.com', array('x'), 'taro@example.com'),
+			'ログイン・メールアドレス' => array('login', array('a'), 'correct-password', ''),
+			'ログイン・パスワード'     => array('login', 'taro@example.com', array('x'), 'taro@example.com'),
 		);
 	}
 
@@ -88,9 +107,9 @@ class Test_Controller_Auth extends TestCase
 	}
 
 	/**
-	 * 登録のフォームの送信を、CSRFトークン付きのPOSTで再現する
+	 * 登録・ログインのフォームの送信を、CSRFトークン付きのPOSTで再現する
 	 *
-	 * @param  string       $action   register
+	 * @param  string       $action   register か login
 	 * @param  string|array $email
 	 * @param  string|array $password
 	 * @return Response

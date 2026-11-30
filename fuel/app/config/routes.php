@@ -4,4 +4,6 @@ return array(
 
 	// 以下は書かなくても URL からコントローラに振り分けられるが、どの URL があるかを一覧するために書く
 	'auth/register' => 'auth/register',
+	'auth/login'    => 'auth/login',
+	'auth/logout'   => 'auth/logout',
 );
