@@ -1,4 +1,7 @@
 <?php
 return array(
 	'_404_'   => 'error/404',
+
+	// 以下は書かなくても URL からコントローラに振り分けられるが、どの URL があるかを一覧するために書く
+	'auth/register' => 'auth/register',
 );
