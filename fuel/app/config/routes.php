@@ -6,4 +6,7 @@ return array(
 	'auth/register' => 'auth/register',
 	'auth/login'    => 'auth/login',
 	'auth/logout'   => 'auth/logout',
+
+	'api/boards' => 'api/boards/index',
+	'api/boards/(:num)' => 'api/boards/item/$1',
 );
