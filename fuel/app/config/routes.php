@@ -1,11 +1,14 @@
 <?php
 return array(
+	// 未ログインなら Controller_Base がログイン画面にリダイレクトする
+	'_root_'  => 'boards/index',
 	'_404_'   => 'error/404',
 
 	// 以下は書かなくても URL からコントローラに振り分けられるが、どの URL があるかを一覧するために書く
 	'auth/register' => 'auth/register',
 	'auth/login'    => 'auth/login',
 	'auth/logout'   => 'auth/logout',
+	'boards' => 'boards/index',
 
 	'api/boards' => 'api/boards/index',
 	'api/boards/(:num)' => 'api/boards/item/$1',

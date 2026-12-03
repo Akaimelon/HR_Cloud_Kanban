@@ -22,6 +22,19 @@ class Test_Controller_Auth extends TestCase
 		parent::tearDown();
 	}
 
+	public function test_未ログインで画面を開くとログイン画面へ転送する()
+	{
+		try
+		{
+			Request::forge('boards/index')->execute();
+			$this->fail('転送されなかった');
+		}
+		catch (HttpRedirectException $e)
+		{
+			$this->assertSame('auth/login', $e->uri());
+		}
+	}
+
 	public function test_ログイン中にログイン画面を開くとボード一覧へ転送する()
 	{
 		$user_id = Model_User::create('taro@example.com', 'correct-password');
@@ -37,6 +50,17 @@ class Test_Controller_Auth extends TestCase
 		{
 			$this->assertSame('boards', $e->uri());
 		}
+	}
+
+	public function test_ログイン中ならボード一覧を開ける()
+	{
+		$user_id = Model_User::create('taro@example.com', 'correct-password');
+		$this->assertNotNull($user_id, 'テスト用のユーザーを作れなかった（同じメールアドレスが残っている？）');
+		Guard::login($user_id);
+
+		$response = Request::forge('boards/index')->execute()->response();
+
+		$this->assertSame(200, $response->status);
 	}
 
 	/**
