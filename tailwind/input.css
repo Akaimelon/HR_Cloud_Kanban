@@ -2,6 +2,7 @@
 
 @source "../fuel/app/views";
 @source "../public/assets/js";
+@source "../fuel/app/config/kanban.php";
 
 /*
  * 色は画面に値を直接書かず、ここで名前を付けて使う。

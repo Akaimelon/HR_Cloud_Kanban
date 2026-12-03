@@ -45,6 +45,7 @@ Dockerの基本的な概念については、以下のリンクを参考にし�
    - dbコンテナは起動してから数十秒は接続を受け付けません。`Connection refused` のエラーになったら、少し待ってからやり直してください
 
 6. **ブラウザで http://localhost にアクセス**
+   ログイン画面が表示されます。「新規登録」からアカウントを作ると、ボード一覧を使えます。
 
 ## 開発環境の準備
 
@@ -64,7 +65,7 @@ Dockerの基本的な概念については、以下のリンクを参考にし�
    - Dockerfile に WORKDIR がないため、`-w` でプロジェクトのフォルダを指定します
    - Git Bash では `-w` のパスが書き換えられてしまうので、先頭に `MSYS_NO_PATHCONV=1 ` を付けます
 
-クラス名を探す場所は `tailwind/input.css` の `@source` で指定しています（`fuel/app/views`、`public/assets/js`）。
+クラス名を探す場所は `tailwind/input.css` の `@source` で指定しています（`fuel/app/views`、`public/assets/js`、`fuel/app/config/kanban.php`）。
 
 ### テスト（PHPUnit）
 テストは `php oil test` で実行します。PHPUnit 5.7 は appコンテナのイメージに入っています（`docker/Dockerfile`）。FuelPHP 1.8 の `TestCase` が `PHPUnit_Framework_TestCase` を継承しているため、それがある5系を使います。テストは `fuel/app/tests/` に置き、`fuel/app/phpunit.xml` の設定でアプリのテストだけを実行します。

@@ -14,6 +14,8 @@
 				<p class="m-0 text-[64px] leading-none font-bold tracking-[0.04em] text-faint">404</p>
 				<h1 class="m-0 text-[22px] font-bold">ページが見つかりません</h1>
 				<p class="m-0 text-sm leading-[1.8] text-ink-soft">URLが正しいかご確認ください。</p>
+				<a href="<?php echo Uri::create('boards'); ?>"
+					class="mt-2.5 inline-flex min-h-11 items-center rounded-lg bg-primary px-5 text-sm font-bold text-white no-underline hover:bg-primary-dark">ボード一覧へ戻る</a>
 			</div>
 		</main>
 	</div>
