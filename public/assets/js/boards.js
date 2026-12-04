@@ -17,6 +17,10 @@
 		self.updatedLabel = ko.pureComputed(function () {
 			return KanbanUi.formatDateTime(self.updatedAt());
 		});
+		self.editing = ko.observable(false);
+		// 保存に失敗したとき、表示中の名前を変えずに入力だけを残すため、title とは別に持つ
+		self.draftTitle = ko.observable('');
+		self.renameError = ko.observable('');
 
 		const countById = {};
 		data.status_counts.forEach(function (item) {
@@ -40,7 +44,12 @@
 		self.newTitle = ko.observable('');
 		self.createError = ko.observable('');
 		self.saving = ko.observable(false);
+		self.confirmation = new KanbanUi.Confirmation();
 		self.toast = new KanbanUi.Toast();
+
+		function apiUrlOf(board) {
+			return apiUrl + '/' + board.id;
+		}
 
 		const save = KanbanUi.createSave(self.saving, self.toast);
 
@@ -69,6 +78,49 @@
 					self.newTitle('');
 				},
 				self.createError
+			);
+		};
+
+		self.startEdit = function (board) {
+			board.draftTitle(board.title());
+			board.renameError('');
+			board.editing(true);
+		};
+
+		self.cancelEdit = function (board) {
+			board.editing(false);
+		};
+
+		self.saveTitle = function (board) {
+			board.renameError('');
+			save(
+				function () { return callApi('PUT', apiUrlOf(board), { title: board.draftTitle() }); },
+				function (data) {
+					board.title(data.board.title);
+					board.updatedAt(data.board.updated_at);
+					board.editing(false);
+					// 名前を変えると更新日時が新しくなり、再読み込みすると先頭に来るので、それに合わせる
+					self.boards.remove(board);
+					self.boards.unshift(board);
+				},
+				board.renameError
+			);
+		};
+
+		self.deleteBoard = function (board) {
+			if (self.saving()) {
+				return;
+			}
+			self.confirmation.ask(
+				'ボード「' + board.title() + '」を削除しますか？',
+				KanbanUi.boardDeleteMessage(board.cardCount),
+				function () {
+					save(
+						function () { return callApi('DELETE', apiUrlOf(board)); },
+						function () { self.boards.remove(board); },
+						self.toast.show
+					);
+				}
 			);
 		};
 	}

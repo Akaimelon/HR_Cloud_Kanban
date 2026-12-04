@@ -26,11 +26,40 @@
 	<?php // ボード名は利用者の入力なので、HTMLとして出さないよう text バインディングで表示する ?>
 	<div data-bind="foreach: boards" class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
 		<article class="flex flex-col gap-3.5 rounded-xl border border-line bg-white px-[18px] pt-[18px] pb-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.05)]">
-			<div class="flex min-w-0 flex-col gap-1">
-				<span data-bind="text: title"
-					class="text-[17px] leading-[1.4] font-bold break-all text-ink"></span>
-				<span class="text-[12.5px] text-muted"><span data-bind="text: cardCount"></span>名 ・ <span data-bind="text: updatedLabel"></span> 更新</span>
-			</div>
+			<!-- ko ifnot: editing -->
+				<div class="flex items-start justify-between gap-2">
+					<div class="flex min-w-0 flex-col gap-1">
+						<span data-bind="text: title"
+							class="text-[17px] leading-[1.4] font-bold break-all text-ink"></span>
+						<span class="text-[12.5px] text-muted"><span data-bind="text: cardCount"></span>名 ・ <span data-bind="text: updatedLabel"></span> 更新</span>
+					</div>
+					<div class="-mt-1.5 -mr-2 flex flex-none gap-0.5">
+						<button type="button" data-bind="click: $parent.startEdit, disable: $parent.saving, attr: { 'aria-label': title() + ' の名前を変更' }"
+							class="inline-flex size-9 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-canvas disabled:cursor-default disabled:opacity-50">
+							<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>
+						</button>
+						<button type="button" data-bind="click: $parent.deleteBoard, disable: $parent.saving, attr: { 'aria-label': title() + ' を削除' }"
+							class="inline-flex size-9 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-danger-tint hover:text-danger disabled:cursor-default disabled:opacity-50">
+							<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="M6 6l1 14h10l1-14"></path></svg>
+						</button>
+					</div>
+				</div>
+			<!-- /ko -->
+			<!-- ko if: editing -->
+				<?php // submit バインディングはフォーム要素を渡すため、どのボードかを $data で渡す ?>
+				<form data-bind="submit: function () { $parent.saveTitle($data); }" class="flex flex-col gap-2">
+					<input type="text" maxlength="<?php echo Model_Board::TITLE_MAX_LENGTH; ?>" aria-label="ボード名"
+						data-bind="textInput: draftTitle, hasFocus: true"
+						class="min-h-10 w-full rounded-lg border border-field px-3 py-2 text-[15px] text-ink focus:border-primary focus:outline-none">
+					<p role="alert" data-bind="visible: renameError, text: renameError" style="display: none;" class="m-0 text-[12.5px] text-danger"></p>
+					<div class="flex justify-end gap-2">
+						<button type="button" data-bind="click: $parent.cancelEdit, disable: $parent.saving"
+							class="inline-flex min-h-9 cursor-pointer items-center rounded-lg border border-field bg-white px-3.5 text-[13px] text-ink hover:bg-canvas disabled:cursor-default disabled:opacity-50">キャンセル</button>
+						<button type="submit" data-bind="disable: $parent.saving"
+							class="inline-flex min-h-9 cursor-pointer items-center rounded-lg bg-primary px-4 text-[13px] font-bold text-white hover:bg-primary-dark disabled:cursor-default disabled:opacity-50">保存</button>
+					</div>
+				</form>
+			<!-- /ko -->
 
 			<div role="img" data-bind="attr: { 'aria-label': barLabel }, foreach: segments"
 				class="flex h-2 gap-0.5 overflow-hidden rounded-full bg-column">
@@ -61,6 +90,7 @@
 		ボードを読み込めませんでした。画面を再読み込みしてください。
 	</p>
 
+	<?php echo render('_confirm_dialog'); ?>
 	<?php echo render('_toast'); ?>
 </main>
 
