@@ -6,8 +6,62 @@
 	'use strict';
 
 	/**
+	 * <dialog> の開閉を observable で切り替える。
+	 * showModal() で開くのは、Esc で閉じる・後ろの画面を操作させない・後ろを暗くする、をブラウザに任せるため。
+	 * Esc で閉じたときも observable を false に戻し、画面の状態とずれないようにする
+	 */
+	ko.bindingHandlers.modal = {
+		init: function (element, valueAccessor) {
+			element.addEventListener('close', function () {
+				const open = valueAccessor();
+				if (open()) {
+					open(false);
+				}
+			});
+		},
+		update: function (element, valueAccessor) {
+			const open = ko.unwrap(valueAccessor());
+			if (open && !element.open) {
+				element.showModal();
+			} else if (!open && element.open) {
+				element.close();
+			}
+		}
+	};
+
+	/**
+	 * 削除の確認ダイアログ（views/_confirm_dialog.php）の状態。
+	 * window.confirm を使わないのは、見た目を画面に揃えるためと、
+	 * ブラウザの自動操作（Claude in Chrome）が本物のダイアログで止まらないようにするため
+	 */
+	function Confirmation() {
+		const self = this;
+		let onAccept = null;
+
+		self.open = ko.observable(false);
+		self.title = ko.observable('');
+		self.message = ko.observable('');
+
+		self.ask = function (title, message, accept) {
+			self.title(title);
+			self.message(message);
+			onAccept = accept;
+			self.open(true);
+		};
+
+		self.accept = function () {
+			self.open(false);
+			onAccept();
+		};
+
+		self.cancel = function () {
+			self.open(false);
+		};
+	}
+
+	/**
 	 * 画面下に出す通知（views/_toast.php）の状態。
-	 * 読み込みなど、入力欄のない操作の失敗を知らせるために使う
+	 * 読み込みや削除など、入力欄のない操作の失敗を知らせるために使う
 	 */
 	function Toast() {
 		const self = this;
@@ -85,6 +139,11 @@
 				throw new ApiError('通信に失敗しました。ネットワークを確認してください', error);
 			})
 			.then(function (response) {
+				// ボードの削除は 204（本文なし）を返す。読むと失敗するので読まずに成功にする。
+				// {} にするのは、成功の処理で data.board を見ても落ちないようにするため
+				if (response.status === 204) {
+					return {};
+				}
 				return response.json()
 					.catch(function (error) {
 						// 成功なのに JSON でない（途中で切れた・プロキシの HTML など）ときは失敗にする。
@@ -132,10 +191,21 @@
 	}
 
 	window.KanbanUi = {
+		Confirmation: Confirmation,
 		Toast: Toast,
 		callApi: callApi,
 		createSave: createSave,
 		logError: logError,
+
+		/**
+		 * ボードの削除の確認に出す説明
+		 */
+		boardDeleteMessage: function (cardCount) {
+			// 0枚のときに「カード0枚も一緒に」と出すと不自然なため、文を変える
+			return cardCount > 0
+				? 'このボードのカード' + cardCount + '枚も一緒に削除され、元に戻せません。'
+				: '削除すると元に戻せません。';
+		},
 
 		/**
 		 * 「2026-11-12 21:40:00」を「11/12 21:40」にする。
