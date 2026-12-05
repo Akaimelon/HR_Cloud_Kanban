@@ -161,6 +161,44 @@ class Model_Board
 	}
 
 	/**
+	 * ボードの行をロックし、同じボードでカードを変える処理を1つずつ順番に処理させる
+	 *
+	 * 並び順を読んでから書くまでの間に同じボードの別のリクエストが割り込むと、sort_order が重なるため（カードの作成）。
+	 * ロックはトランザクションが終わるまで続くので、呼び出し元のトランザクションの中で、カードを読み書きする前に呼ぶ。
+	 * クエリビルダには FOR UPDATE を付ける方法がないため、ここだけ DB::query() で書く（値は param() でバインドする）
+	 *
+	 * 呼び出し元が can_access() を確かめた後、ロックを待つ間に別のタブでボードが削除されていることがあるため、
+	 * ボードがまだあるかを返す
+	 *
+	 * @param  int $board_id
+	 * @return bool  ボードがまだあれば true
+	 */
+	public static function lock($board_id)
+	{
+		return (bool) \DB::query('SELECT id FROM boards WHERE id = :id FOR UPDATE')
+			->param('id', $board_id)
+			->execute()
+			->current();
+	}
+
+	/**
+	 * ボードの更新日時を今にする
+	 *
+	 * カードを操作したボードを一覧の上に出すため。
+	 * 権限の確認は、カードを操作する呼び出し元で済ませている前提にする。
+	 *
+	 * @param  int $board_id
+	 * @return void
+	 */
+	public static function touch($board_id)
+	{
+		\DB::update('boards')
+			->value('updated_at', \DB::expr('NOW()'))
+			->where('id', '=', $board_id)
+			->execute();
+	}
+
+	/**
 	 * ボードを削除する。カードは外部キーの ON DELETE CASCADE で一緒に消える
 	 *
 	 * rename() と同じ理由で、ここでも can_access() を確認する。

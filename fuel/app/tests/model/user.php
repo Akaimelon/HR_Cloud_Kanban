@@ -109,7 +109,8 @@ class Test_Model_User extends TestCase
 	/**
 	 * SELECT だけが例外を出す接続に差し替えて $fn を実行し、投げられた例外を返す
 	 *
-	 * INSERT の後に接続が切れたときのように、登録済みかの確認だけが失敗する状態は、本物の DB では作れないため
+	 * INSERT の後に接続が切れたときのように、登録済みかの確認だけが失敗する状態は、本物の DB では作れないため。
+	 * 差し替え方は Model_Card のテストの catch_with_failing_rollback() と同じ
 	 */
 	protected function catch_with_failing_select(callable $fn)
 	{
