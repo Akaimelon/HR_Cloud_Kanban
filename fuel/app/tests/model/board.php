@@ -191,6 +191,21 @@ class Test_Model_Board extends TestCase
 		$this->assertCount(1, Model_Board::find_by_owner($this->other_user_id));
 	}
 
+	public function test_ロックはボードがあればtrue()
+	{
+		$id = Model_Board::create($this->user_id, 'エンジニア採用');
+
+		$this->assertTrue(Model_Board::lock($id));
+	}
+
+	public function test_ロックはボードが消えていればfalse()
+	{
+		$id = Model_Board::create($this->user_id, 'エンジニア採用');
+		Model_Board::delete($id, $this->user_id);
+
+		$this->assertFalse(Model_Board::lock($id));
+	}
+
 	/**
 	 * 並び順を確かめるため、更新日時を直接書き換える（create() は現在時刻を入れるので差が出ない）
 	 */
@@ -200,7 +215,7 @@ class Test_Model_Board extends TestCase
 	}
 
 	/**
-	 * Model_Card がまだないので、カードは直接 INSERT する
+	 * ボードのテストが Model_Card の不具合で落ちないよう、カードは直接 INSERT する
 	 */
 	protected function insert_card($board_id, $status_id = 1)
 	{
