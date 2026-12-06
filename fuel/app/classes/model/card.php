@@ -161,4 +161,142 @@ class Model_Card
 
 		return (int) $id;
 	}
+
+	/**
+	 * カードの応募者名とメモを変更する
+	 *
+	 * 呼び出し元が find() の確認を忘れても他人のカードを変えないよう、ここでも確認する。
+	 *
+	 * @param  int         $card_id
+	 * @param  int         $user_id
+	 * @param  string      $title
+	 * @param  string|null $memo
+	 * @return bool  操作できないカード、またはロックを待つ間に削除されたカードなら false
+	 */
+	public static function update($card_id, $user_id, $title, $memo)
+	{
+		$card = static::find($card_id, $user_id);
+		if ( ! $card)
+		{
+			return false;
+		}
+
+		return static::write_and_touch($card['board_id'], $card_id, function () use ($card_id, $title, $memo) {
+			\DB::update('cards')
+				->set(array(
+					'title'      => $title,
+					'memo'       => $memo,
+					'updated_at' => \DB::expr('NOW()'),
+				))
+				->where('id', '=', $card_id)
+				->execute();
+		});
+	}
+
+	/**
+	 * カードを削除する
+	 *
+	 * 列の sort_order に欠番ができるが、作成は MAX+1 なので困らない。
+	 *
+	 * @param  int $card_id
+	 * @param  int $user_id
+	 * @return bool  操作できないカード、またはロックを待つ間に削除されたカードなら false
+	 */
+	public static function delete($card_id, $user_id)
+	{
+		$card = static::find($card_id, $user_id);
+		if ( ! $card)
+		{
+			return false;
+		}
+
+		return static::write_and_touch($card['board_id'], $card_id, function () use ($card_id) {
+			\DB::delete('cards')
+				->where('id', '=', $card_id)
+				->execute();
+		});
+	}
+
+	/**
+	 * ボードをロックしてから $write でカードを書き、ボードの更新日時を変える。1つのトランザクションで行う
+	 *
+	 * touch() だけが失敗すると、カードは変わったのにボード一覧の並び（更新日時の新しい順）が古いまま残るため。
+	 * 権限の確認は呼び出し元で済ませておく（確認と書き込みを分け、それぞれを単独で直せるようにする）。
+	 *
+	 * ロックを先に取るのは、カードを変える処理が行をロックする順を、create() と同じ「ボード → カード」に揃えるため。
+	 * カードを先に書いてから touch() すると、ボードを先にロックする処理と逆の順になり、
+	 * 互いに相手の行を待ってデッドロックになりうる。
+	 *
+	 * @param  int      $board_id
+	 * @param  int      $card_id  $write で書くカード
+	 * @param  callable $write    カードを書く処理
+	 * @return bool  ロックを待つ間にカード（またはボードごと）削除されていて、書かなかったら false
+	 */
+	protected static function write_and_touch($board_id, $card_id, callable $write)
+	{
+		\DB::start_transaction();
+		try
+		{
+			$written = static::write_locked($board_id, $card_id, $write);
+			if ($written)
+			{
+				\DB::commit_transaction();
+			}
+		}
+		// \Throwable で受けること、rollback_transaction(null, false) と、その失敗を内側の try で受ける理由は、create() と同じ
+		catch (\Throwable $e)
+		{
+			try
+			{
+				\DB::rollback_transaction(null, false);
+			}
+			catch (\Throwable $rollback_error)
+			{
+				\Log::error('ロールバックに失敗した: '.$rollback_error);
+			}
+			throw $e;
+		}
+
+		// try の外で戻す理由は create() と同じ
+		if ( ! $written)
+		{
+			\DB::rollback_transaction(null, false);
+		}
+
+		return $written;
+	}
+
+	/**
+	 * ボードをロックし、カードがまだあれば $write で書いてボードの更新日時を変える。トランザクションは write_and_touch() が持つ
+	 *
+	 * @param  int      $board_id
+	 * @param  int      $card_id
+	 * @param  callable $write
+	 * @return bool  ロックを待つ間にカード（またはボードごと）削除されていて、何も書かなかったら false
+	 */
+	protected static function write_locked($board_id, $card_id, callable $write)
+	{
+		// ボードが消えたことを、カードの CASCADE に頼らずここで扱うため
+		if ( ! Model_Board::lock($board_id))
+		{
+			return false;
+		}
+
+		// 呼び出し元の確認の後、ロックを待つ間に別のタブで削除されていたら、何も書いていないのにボードの更新日時を変えず、
+		// 書けなかったことを呼び出し元に伝える（404 にする）ため
+		$exists = \DB::select('id')
+			->from('cards')
+			->where('id', '=', $card_id)
+			->execute()
+			->current();
+		if ( ! $exists)
+		{
+			return false;
+		}
+
+		$write();
+		Model_Board::touch($board_id);
+
+		return true;
+	}
 }

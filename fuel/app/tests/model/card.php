@@ -87,6 +87,60 @@ class Test_Model_Card extends TestCase
 		$this->fail('例外が投げられなかった');
 	}
 
+	/**
+	 * boards の UPDATE（Model_Board::touch()）だけが例外を出す接続に差し替えて $fn を実行し、投げられた例外を返す
+	 *
+	 * カードを書いた後に接続が切れたときのように、touch() だけが失敗する状態は本物の DB では作れないため。
+	 * 差し替え方は catch_with_failing_rollback() と同じ
+	 */
+	protected function catch_with_failing_touch(callable $fn)
+	{
+		$name = Config::get('db.active');
+		$real = Database_Connection::$instances[$name];
+		$fake = new class($real) extends Database_MySQLi_Connection {
+			public function __construct(Database_MySQLi_Connection $real)
+			{
+				foreach (get_object_vars($real) as $key => $value)
+				{
+					$this->$key = $value;
+				}
+			}
+
+			public function query($type, $sql, $as_object)
+			{
+				if ($type === DB::UPDATE and strpos($sql, '`boards`') !== false)
+				{
+					throw new RuntimeException('ボードの更新に失敗した（テスト用）');
+				}
+
+				return parent::query($type, $sql, $as_object);
+			}
+
+			public function hand_back(Database_MySQLi_Connection $real)
+			{
+				$real->_transaction_depth = $this->_transaction_depth;
+				$this->_connection = null;
+			}
+		};
+		Database_Connection::$instances[$name] = $fake;
+
+		try
+		{
+			$fn();
+		}
+		catch (Throwable $e)
+		{
+			return $e;
+		}
+		finally
+		{
+			$fake->hand_back($real);
+			Database_Connection::$instances[$name] = $real;
+		}
+
+		$this->fail('例外が投げられなかった');
+	}
+
 	public function test_作成したカードを取得できる()
 	{
 		$id = Model_Card::create($this->board_id, $this->user_id, 2, '山田太郎', '経験3年');
@@ -177,6 +231,115 @@ class Test_Model_Card extends TestCase
 		$this->assertNull(Model_Card::find(999999, $this->user_id));
 	}
 
+	public function test_編集すると応募者名とメモと更新日時が変わる()
+	{
+		$id = Model_Card::create($this->board_id, $this->user_id, 1, '古い名前', '古いメモ');
+		$this->set_card_updated_at($id, '2026-01-01 00:00:00');
+
+		Model_Card::update($id, $this->user_id, '新しい名前', '新しいメモ');
+
+		$card = Model_Card::find($id, $this->user_id);
+		$this->assertSame('新しい名前', $card['title']);
+		$this->assertSame('新しいメモ', $card['memo']);
+		$this->assertNotSame('2026-01-01 00:00:00', $card['updated_at']);
+	}
+
+	public function test_他人のカードは編集できない()
+	{
+		$id = Model_Card::create($this->board_id, $this->user_id, 1, '山田太郎', null);
+
+		$result = Model_Card::update($id, $this->other_user_id, '書き換え', null);
+
+		$this->assertSame('山田太郎', Model_Card::find($id, $this->user_id)['title']);
+		// 呼び出し元は false を見て404を返すため
+		$this->assertFalse($result);
+	}
+
+	public function test_ボードの更新日時を変えられなければ編集を戻す()
+	{
+		$id = Model_Card::create($this->board_id, $this->user_id, 1, '山田太郎', null);
+
+		$e = $this->catch_with_failing_touch(function () use ($id) {
+			Model_Card::update($id, $this->user_id, '書き換え', null);
+		});
+
+		$this->assertInstanceOf(RuntimeException::class, $e);
+		// カードだけが変わると、ボード一覧の並び（更新日時の新しい順）と食い違うため
+		$this->assertSame('山田太郎', Model_Card::find($id, $this->user_id)['title']);
+	}
+
+	public function test_カードを削除できる()
+	{
+		$id = Model_Card::create($this->board_id, $this->user_id, 1, '山田太郎', null);
+
+		Model_Card::delete($id, $this->user_id);
+
+		$this->assertNull(Model_Card::find($id, $this->user_id));
+	}
+
+	public function test_ボードの更新日時を変えられなければ削除を戻す()
+	{
+		$id = Model_Card::create($this->board_id, $this->user_id, 1, '山田太郎', null);
+
+		$e = $this->catch_with_failing_touch(function () use ($id) {
+			Model_Card::delete($id, $this->user_id);
+		});
+
+		$this->assertInstanceOf(RuntimeException::class, $e);
+		$this->assertNotNull(Model_Card::find($id, $this->user_id));
+	}
+
+	/**
+	 * @dataProvider provide_writes
+	 */
+	public function test_ロックを待つ間にカードが削除されていたら何も変えずfalse($operation)
+	{
+		$id = Model_Card::create($this->board_id, $this->user_id, 1, '山田太郎', null);
+		$this->set_board_updated_at('2026-01-01 00:00:00');
+
+		$result = $this->run_with_before_lock(
+			function () use ($id) { DB::delete('cards')->where('id', '=', $id)->execute(); },
+			function () use ($operation, $id) { return $this->write_card($operation, $id); }
+		);
+
+		$this->assertFalse($result);
+		// 何も書いていないのに更新日時が変わると、ボード一覧の並びが変わってしまう
+		$this->assertSame('2026-01-01 00:00:00', Model_Board::find_by_owner($this->user_id)[0]['updated_at']);
+	}
+
+	/**
+	 * @dataProvider provide_writes
+	 */
+	public function test_ロックを待つ間にボードが削除されていたらfalse($operation)
+	{
+		$id = Model_Card::create($this->board_id, $this->user_id, 1, '山田太郎', null);
+
+		$result = $this->run_with_before_lock(
+			function () { DB::delete('boards')->where('id', '=', $this->board_id)->execute(); },
+			function () use ($operation, $id) { return $this->write_card($operation, $id); }
+		);
+
+		$this->assertFalse($result);
+	}
+
+	public function provide_writes()
+	{
+		return array(
+			'編集' => array('update'),
+			'削除' => array('delete'),
+		);
+	}
+
+	public function test_他人のカードは削除されない()
+	{
+		$id = Model_Card::create($this->board_id, $this->user_id, 1, '山田太郎', null);
+
+		$result = Model_Card::delete($id, $this->other_user_id);
+
+		$this->assertNotNull(Model_Card::find($id, $this->user_id));
+		$this->assertFalse($result);
+	}
+
 	/**
 	 * @dataProvider provide_operations
 	 */
@@ -190,6 +353,12 @@ class Test_Model_Card extends TestCase
 			case 'create':
 				Model_Card::create($this->board_id, $this->user_id, 1, '2人目', null);
 				break;
+			case 'update':
+				Model_Card::update($id, $this->user_id, '山田花子', null);
+				break;
+			case 'delete':
+				Model_Card::delete($id, $this->user_id);
+				break;
 		}
 
 		$board = Model_Board::find_by_owner($this->user_id)[0];
@@ -200,7 +369,19 @@ class Test_Model_Card extends TestCase
 	{
 		return array(
 			'作成' => array('create'),
+			'編集' => array('update'),
+			'削除' => array('delete'),
 		);
+	}
+
+	/**
+	 * @return bool  Model_Card::update() / delete() の戻り値
+	 */
+	protected function write_card($operation, $card_id)
+	{
+		return $operation === 'update'
+			? Model_Card::update($card_id, $this->user_id, '書き換え', null)
+			: Model_Card::delete($card_id, $this->user_id);
 	}
 
 	/**
@@ -259,6 +440,14 @@ class Test_Model_Card extends TestCase
 
 	/**
 	 * 更新日時が変わったことを確かめるため、過去の日時に書き換える（操作は現在時刻を入れるので、同じ秒だと差が出ない）
+	 */
+	protected function set_card_updated_at($card_id, $datetime)
+	{
+		DB::update('cards')->value('updated_at', $datetime)->where('id', '=', $card_id)->execute();
+	}
+
+	/**
+	 * set_card_updated_at() と同じ理由で、ボードの更新日時を書き換える
 	 */
 	protected function set_board_updated_at($datetime)
 	{
