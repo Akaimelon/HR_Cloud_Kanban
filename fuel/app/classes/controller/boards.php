@@ -13,9 +13,38 @@ class Controller_Boards extends Controller_Base
 	}
 
 	/**
+	 * @param string $id
+	 */
+	public function get_view($id)
+	{
+		$board = Model_Board::find($id, Guard::user_id());
+
+		// 他人のボードも404にするのは、そのIDのボードがあること自体を知らせないため
+		if ( ! $board)
+		{
+			throw new \HttpNotFoundException();
+		}
+
+		$statuses = $this->statuses();
+		$this->template->title = $board['title'];
+		$this->template->content = \View::forge('boards/view', array(
+			'board'         => array(
+				'id'         => (int) $board['id'],
+				'title'      => $board['title'],
+				'updated_at' => $board['updated_at'],
+			),
+			// 列はPHPで出し、カードを列に分けるための選考ステージの id はJSで使うため、両方渡す
+			'statuses'      => $statuses,
+			'statuses_json' => json_encode($statuses, JSON_UNESCAPED_UNICODE),
+		));
+
+		return $this->template;
+	}
+
+	/**
 	 * 選考ステージに、画面で使う色のクラスを付けて返す
 	 *
-	 * @return array  各行は id・title・dot
+	 * @return array  各行は id・title・dot・heading
 	 */
 	protected function statuses()
 	{

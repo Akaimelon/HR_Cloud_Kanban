@@ -3,6 +3,7 @@
 
 	const root = document.getElementById('boards');
 	const apiUrl = root.getAttribute('data-api-url');
+	const boardUrl = root.getAttribute('data-board-url');
 	// 選考ステージの名前と色（id・title・dot）。サーバーが出したものを使い、JSに名前を書かない
 	const statuses = JSON.parse(root.getAttribute('data-statuses'));
 	const callApi = KanbanUi.callApi;
@@ -11,6 +12,7 @@
 		const self = this;
 
 		self.id = data.id;
+		self.url = boardUrl + '/' + data.id;
 		self.title = ko.observable(data.title);
 		self.cardCount = data.card_count;
 		self.updatedAt = ko.observable(data.updated_at);
