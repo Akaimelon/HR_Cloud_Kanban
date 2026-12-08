@@ -33,7 +33,7 @@ class Controller_Boards extends Controller_Base
 				'title'      => $board['title'],
 				'updated_at' => $board['updated_at'],
 			),
-			// 列はPHPで出し、カードを列に分けるための選考ステージの id はJSで使うため、両方渡す
+			// 列はPHPで出し、カードを列に分ける id と、カードのモーダルに出す選考ステージ名と色はJSで使うため、両方渡す
 			'statuses'      => $statuses,
 			'statuses_json' => json_encode($statuses, JSON_UNESCAPED_UNICODE),
 		));
@@ -44,7 +44,7 @@ class Controller_Boards extends Controller_Base
 	/**
 	 * 選考ステージに、画面で使う色のクラスを付けて返す
 	 *
-	 * @return array  各行は id・title・dot・heading
+	 * @return array  各行は id・title・dot・chip・heading
 	 */
 	protected function statuses()
 	{
