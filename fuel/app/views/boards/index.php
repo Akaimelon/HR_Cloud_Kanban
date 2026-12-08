@@ -1,4 +1,4 @@
-<main id="boards" data-api-url="<?php echo Uri::create('api/boards'); ?>"
+<main id="boards" data-api-url="<?php echo Uri::create('api/boards'); ?>" data-board-url="<?php echo Uri::create('boards'); ?>"
 	data-statuses="<?php echo $statuses_json; ?>"
 	class="mx-auto flex w-full max-w-[1120px] flex-1 flex-col gap-6 px-6 pt-9 pb-14">
 	<div class="flex flex-col gap-1.5">
@@ -29,8 +29,8 @@
 			<!-- ko ifnot: editing -->
 				<div class="flex items-start justify-between gap-2">
 					<div class="flex min-w-0 flex-col gap-1">
-						<span data-bind="text: title"
-							class="text-[17px] leading-[1.4] font-bold break-all text-ink"></span>
+						<a data-bind="text: title, attr: { href: url }"
+							class="text-[17px] leading-[1.4] font-bold break-all text-ink no-underline hover:text-primary"></a>
 						<span class="text-[12.5px] text-muted"><span data-bind="text: cardCount"></span>名 ・ <span data-bind="text: updatedLabel"></span> 更新</span>
 					</div>
 					<div class="-mt-1.5 -mr-2 flex flex-none gap-0.5">

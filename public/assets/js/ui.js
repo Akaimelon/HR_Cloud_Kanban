@@ -1,6 +1,6 @@
 /**
- * 画面で共通に使う、画面の部品と API の呼び出し。
- * knockout より後、画面ごとの JS（boards.js）より前に読み込む。
+ * ボード一覧とカンバン画面で共通に使う、画面の部品と API の呼び出し。
+ * knockout より後、boards.js・board.js より前に読み込む。
  */
 (function () {
 	'use strict';
@@ -167,8 +167,9 @@
 	/**
 	 * 保存の処理（save(request, onSuccess, onFailure)）を作る。
 	 * 保存中に別の操作を受け付けると、画面とサーバーの状態がずれるため、1つずつ送る。
+	 * afterSuccess は、画面ごとに成功のたびにしたいこと（カンバン画面の更新日時など）を渡す。応答の本文を受け取る
 	 */
-	function createSave(saving, toast) {
+	function createSave(saving, toast, afterSuccess) {
 		return function (request, onSuccess, onFailure) {
 			if (saving()) {
 				return;
@@ -182,6 +183,9 @@
 			request()
 				.then(function (data) {
 					onSuccess(data);
+					if (afterSuccess) {
+						afterSuccess(data);
+					}
 				}, function (error) {
 					logError(error);
 					onFailure(error.message);
@@ -198,7 +202,7 @@
 		logError: logError,
 
 		/**
-		 * ボードの削除の確認に出す説明
+		 * ボードの削除の確認に出す説明。ボード一覧とカンバン画面で同じ文にするため、ここで作る
 		 */
 		boardDeleteMessage: function (cardCount) {
 			// 0枚のときに「カード0枚も一緒に」と出すと不自然なため、文を変える
