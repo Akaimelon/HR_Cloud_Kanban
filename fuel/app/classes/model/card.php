@@ -33,7 +33,7 @@ class Model_Card
 			->where('board_id', '=', $board_id)
 			->order_by('status_id')
 			->order_by('sort_order')
-			// sort_order が重なったときも、読むたびに並びが変わらないよう id の順に並べる
+			// sort_order が重なったときも、CardMover と同じ順（sort_order, id）に並べる
 			->order_by('id')
 			->execute()
 			->as_array();
@@ -90,18 +90,14 @@ class Model_Card
 				\DB::commit_transaction();
 			}
 		}
-		// \Exception だけだと、PHP 7 の \Error（TypeError など）が起きたときにロールバックされず、
-		// トランザクションが開いたまま残るため、両方の親の \Throwable で受ける
+		// \Throwable で受けること、rollback_transaction(null, false) と、その失敗を内側の try で受ける理由は、
+		// Kanban\CardMover::move() と同じ
 		catch (\Throwable $e)
 		{
-			// 第2引数を false にすると、自分が始めた段だけを戻す。テストのように外側でトランザクションを始めていても、
-			// 外側まで巻き込んで戻さないため。第1引数は接続名なので、false を1つだけ渡すと接続が見つからず例外になる
 			try
 			{
 				\DB::rollback_transaction(null, false);
 			}
-			// 接続が切れているときなどはロールバックも例外を出す。それを投げると元の $e（失敗の原因）が消えるため、
-			// ログに残すだけにして $e を投げ直す。$e は投げ直せばエラーハンドラーがログに書くので、ここでは書かない
 			catch (\Throwable $rollback_error)
 			{
 				\Log::error('ロールバックに失敗した: '.$rollback_error);
@@ -109,8 +105,7 @@ class Model_Card
 			throw $e;
 		}
 
-		// 何も書かずに抜けるときの rollback を try の中で行うと、それが失敗したときに上の catch がもう一度 rollback し、
-		// 二重に戻そうとするため、try の外で1回だけ行う
+		// try の外で戻す理由は Kanban\CardMover::move() と同じ
 		if ($id === null)
 		{
 			\DB::rollback_transaction(null, false);
@@ -197,6 +192,7 @@ class Model_Card
 	 * カードを削除する
 	 *
 	 * 列の sort_order に欠番ができるが、作成は MAX+1 なので困らない。
+	 * 連番に振り直すのは移動のとき（Kanban\CardMover）に任せる。
 	 *
 	 * @param  int $card_id
 	 * @param  int $user_id
@@ -223,9 +219,9 @@ class Model_Card
 	 * touch() だけが失敗すると、カードは変わったのにボード一覧の並び（更新日時の新しい順）が古いまま残るため。
 	 * 権限の確認は呼び出し元で済ませておく（確認と書き込みを分け、それぞれを単独で直せるようにする）。
 	 *
-	 * ロックを先に取るのは、カードを変える処理が行をロックする順を、create() と同じ「ボード → カード」に揃えるため。
-	 * カードを先に書いてから touch() すると、ボードを先にロックする処理と逆の順になり、
-	 * 互いに相手の行を待ってデッドロックになりうる。
+	 * ロックを先に取るのは、Kanban\CardMover と同じ「ボード → カード」の順に行をロックするため。
+	 * カードを先に書いてから touch() すると、移動と逆の順になり、互いに相手の行を待ってデッドロックになる
+	 * （MySQL の2つの接続で 1213 が起きることを確かめた）。
 	 *
 	 * @param  int      $board_id
 	 * @param  int      $card_id  $write で書くカード
@@ -243,7 +239,7 @@ class Model_Card
 				\DB::commit_transaction();
 			}
 		}
-		// \Throwable で受けること、rollback_transaction(null, false) と、その失敗を内側の try で受ける理由は、create() と同じ
+		// create() と同じ（理由は Kanban\CardMover::move()）
 		catch (\Throwable $e)
 		{
 			try
@@ -257,7 +253,7 @@ class Model_Card
 			throw $e;
 		}
 
-		// try の外で戻す理由は create() と同じ
+		// try の外で戻す理由は Kanban\CardMover::move() と同じ
 		if ( ! $written)
 		{
 			\DB::rollback_transaction(null, false);
@@ -276,14 +272,14 @@ class Model_Card
 	 */
 	protected static function write_locked($board_id, $card_id, callable $write)
 	{
-		// ボードが消えたことを、カードの CASCADE に頼らずここで扱うため
+		// ボードが消えたことを、カードの CASCADE に頼らずここで扱うため（Kanban\CardMover::move() と同じ）
 		if ( ! Model_Board::lock($board_id))
 		{
 			return false;
 		}
 
 		// 呼び出し元の確認の後、ロックを待つ間に別のタブで削除されていたら、何も書いていないのにボードの更新日時を変えず、
-		// 書けなかったことを呼び出し元に伝える（404 にする）ため
+		// 書けなかったことを呼び出し元に伝える（404 にする）ため。CardMover::move() と同じ
 		$exists = \DB::select('id')
 			->from('cards')
 			->where('id', '=', $card_id)
