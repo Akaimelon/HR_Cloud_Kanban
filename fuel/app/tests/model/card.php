@@ -39,6 +39,7 @@ class Test_Model_Card extends TestCase
 	 * ロールバックだけが例外を出す接続に差し替えて $fn を実行し、投げられた例外を返す
 	 *
 	 * 接続が切れたときのようにロールバックが失敗する状態は、本物の DB では1つの接続の中で作れないため。
+	 * Kanban\CardMover のテストにも同じものがある（テストのファイルどうしでクラスを共有できないため）
 	 */
 	protected function catch_with_failing_rollback(callable $fn)
 	{
