@@ -81,3 +81,7 @@
 Header always set Content-Security-Policy "frame-ancestors 'none'"
 Header always set X-Frame-Options "DENY"
 Header always set X-Content-Type-Options "nosniff"
+
+# ログアウトした後に「戻る」で、前にログインしていた人の画面がブラウザのキャッシュ（bfcacheを含む）から出ないようにするため。
+# /assets/ のCSS・JSは誰が見ても同じなので外す
+Header always set Cache-Control "no-store" "expr=%{REQUEST_URI} !~ m#^/assets/#"
