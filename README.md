@@ -1,13 +1,39 @@
-# インターン課題環境構築手順
+# カンバン型採用管理アプリ
 
-## Dockerの基本知識
-Dockerの基本的な概念については、以下のリンクを参考にしてください：
-- [Docker入門（1）](https://qiita.com/Sicut_study/items/4f301d000ecee98e78c9)
-- [Docker入門（2）](https://qiita.com/takusan64/items/4d622ce1858c426719c7)
+採用担当者が、応募者の選考状況をカンバン形式で管理する Web アプリです。募集するポジションごとにボードを作り、応募者1人をカード1枚として、選考ステージの列の間をドラッグ&ドロップで動かします。
 
-## セットアップ手順
+| 業務上の言葉 | 画面上の呼び方 | テーブル |
+| --- | --- | --- |
+| 採用担当者 | ユーザー | users |
+| ポジション（1つの募集枠） | ボード | boards |
+| 応募（1人の応募者の1ポジションへの応募） | カード | cards |
+| 選考ステージ | 列 | statuses |
 
-手順3からは `docker` ディレクトリで実行します。Git Bash では、`-w` を使うコマンドの先頭に `MSYS_NO_PATHCONV=1 ` を付けます（`-w` のパスが Windows のパスに書き換えられてしまうため）。
+## 主な機能
+
+- **ユーザー登録・ログイン・ログアウト**：ログインしていないと、どの画面も開けません
+- **ボード**：作成・一覧・名前の変更・削除。一覧には、ボードごとの選考ステージ別の人数と更新日時を出します。削除の前に、一緒に消えるカードの枚数を確認ダイアログで出します
+- **カード**：作成・編集・削除をモーダルで行います。カードには応募者名・メモ・更新日時を出します
+- **列**：書類選考 / 一次面接 / 最終面接 / 内定 / 不採用・辞退 の5列で固定です。選考が終わった応募は削除せず「不採用・辞退」に移して記録を残します
+- **ドラッグ&ドロップ**：列をまたぐ移動と、列の中の並べ替え。画面にすぐ反映し、保存に失敗したら元の位置に戻して画面下に知らせます
+- **他人のボードは開けない**：URL や API を直接指定しても 404 を返します
+
+ボードとカードの操作は、ページを移らずに API（JSON）と通信して画面に反映します。
+
+## 使用技術
+
+| 領域 | 技術 |
+| --- | --- |
+| サーバサイド | PHP 7.3、FuelPHP 1.8 |
+| データベース | MySQL 8.0 |
+| フロントエンド | knockout.js 3.5.1、fetch API、HTML5 Drag and Drop API、`<dialog>` |
+| スタイリング | Tailwind CSS 4 |
+| テスト | PHPUnit 5.7 |
+| 開発環境 | Docker Compose |
+
+## 起動方法
+
+手順3からは `docker` ディレクトリで実行します。Git Bash では、`-w` を使うコマンドの先頭に `MSYS_NO_PATHCONV=1 ` を付けます。
 
 1. **リポジトリをクローン**
    ```bash
@@ -28,76 +54,88 @@ Dockerの基本的な概念については、以下のリンクを参考にし�
    ```bash
    docker compose up -d
    ```
-   PCの3306番をほかの MySQL（Windows に入れた MySQL など）が使っていると、`ports are not available: exposing port TCP 0.0.0.0:3306` のエラーになり、コンテナが起動しません。そのときは、dbのポートをPCに公開しない上書きファイル `compose.noport.yml` を足して起動します。
+   PCの3306番をほかの MySQL が使っていると、`ports are not available: exposing port TCP 0.0.0.0:3306` のエラーになり、コンテナが起動しません。そのときは、dbのポートをPCに公開しない上書きファイル `compose.noport.yml` を足して起動します。
    ```bash
    docker compose -f docker-compose.yml -f compose.noport.yml up -d
    ```
-   - アプリは Docker のネットワークの中で `db` という名前でDBに接続するので、公開を外しても動きます。PCから MySQL Workbench などで直接つなぐことはできなくなります
-   - `!reset` を使うので、Docker Compose 2.24 以上が必要です（`docker compose version` で確認できます）
-   - 以降の `docker compose exec` は、どちらで起動した場合も `-f` なしで実行できます
 
-5. **テーブルを作る**（マイグレーション。初回と、マイグレーションを追加したとき）
-   開発用DB `fuelphp` に、users・boards・statuses・cards のテーブルを作ります。DB名は `docker-compose.yml` の `MYSQL_DATABASE` と `fuel/app/config/development/db.php` で揃えてあるので、変えずに使います。
+5. **テーブルを作る**
+
+   開発用DB `fuelphp` に、users・boards・statuses・cards のテーブルを作ります。
    ```bash
    docker compose exec -w /var/www/html/my_fuel_project app php oil refine migrate
    ```
-   - Dockerfile に WORKDIR がないため、`-w` でプロジェクトのフォルダを指定します
-   - dbコンテナは起動してから数十秒は接続を受け付けません。`Connection refused` のエラーになったら、少し待ってからやり直してください
 
 6. **ブラウザで http://localhost にアクセス**
    ログイン画面が表示されます。「新規登録」からアカウントを作ると、ボード一覧を使えます。
 
-## 開発環境の準備
+## ディレクトリ構成
 
-### Tailwind CSS のビルド
-画面のスタイルは Tailwind CSS で書きます。ビルド結果の `public/assets/css/app.css` はコミット済みなので、画面を表示するだけならこの手順は不要です。views や js のクラス名を変えたときは、ビルドし直して `app.css` も一緒にコミットしてください。
+```
+├── docker/
+│   ├── docker-compose.yml         # PHP 7.3 + MySQL 8.0
+│   ├── compose.noport.yml         # db のポート公開を外す上書き
+│   └── Dockerfile                 # app コンテナ
+├── tailwind/input.css             # Tailwind の入力
+├── fuel/app/
+│   ├── bootstrap.php              # Cookie・Input・MySQLi 接続クラスの差し替え
+│   ├── classes/
+│   │   ├── guard.php              # ログイン・CSRF トークンの確認
+│   │   ├── cookie.php             # Cookie に SameSite を付ける
+│   │   ├── input.php              # API で JSON の本文を確かめる
+│   │   ├── httpjsonexception.php  # API のエラーを JSON で返す例外
+│   │   ├── httpredirectexception.php # 画面を別のページへ転送する例外
+│   │   ├── database/mysqli/connection.php # 接続直後に MySQL のタイムゾーンを日本時間にする
+│   │   ├── controller/
+│   │   │   ├── base.php           # 画面用の基底。before() でログイン・CSRF を確認
+│   │   │   ├── auth.php           # 登録・ログイン・ログアウト
+│   │   │   ├── boards.php         # ボード一覧・カンバン画面
+│   │   │   ├── error.php          # 404 画面
+│   │   │   └── api/
+│   │   │       ├── base.php       # API 用の基底。before() でログイン・CSRF を確認
+│   │   │       ├── boards.php     # ボードの API
+│   │   │       └── cards.php      # カードの API
+│   │   ├── model/                 # user・board・card・status
+│   │   └── kanban/cardmover.php   # namespace Kanban。カードの移動と並び順の振り直し
+│   ├── config/
+│   │   ├── config.php             # 言語・CSRF トークンの有効期限・Cookie の属性
+│   │   ├── db.php                 # 文字コード・タイムゾーン
+│   │   ├── session.php
+│   │   ├── routes.php
+│   │   └── kanban.php             # 選考ステージごとの表示色
+│   ├── lang/ja/validation.php     # 入力チェックの日本語メッセージ
+│   ├── migrations/                # テーブル作成と statuses の初期データ
+│   ├── tests/                     # PHPUnit
+│   └── views/                     # 画面
+└── public/
+    ├── .htaccess                  # index.php への書き換え・セキュリティヘッダー
+    └── assets/
+        ├── js/ui.js               # API の呼び出し・ダイアログ・トーストなど
+        ├── js/boards.js           # ボード一覧の ViewModel
+        ├── js/board.js            # カンバン画面の ViewModel
+        └── css/app.css            # Tailwind のビルド結果
+```
 
-1. **CLIをダウンロード**（初回だけ。リポジトリ直下で実行）
-   Node.js が要らないスタンドアロンCLIの、Linux用の実行ファイル（約100MB）を `tailwind/tailwindcss` に置きます。appコンテナの中で動かすので、自分のPCのOSに関係なくLinux用を使います。`.gitignore` で除外しているのでコミットされません。
-   ```bash
-   curl -fsSL -o tailwind/tailwindcss https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.3/tailwindcss-linux-x64
-   ```
-
-2. **appコンテナの中でビルド**（`docker` ディレクトリで実行。コンテナは起動しておく）
-   ```bash
-   docker compose exec -w /var/www/html/my_fuel_project app sh -c "chmod +x tailwind/tailwindcss && ./tailwind/tailwindcss -i tailwind/input.css -o public/assets/css/app.css --minify"
-   ```
-   - Dockerfile に WORKDIR がないため、`-w` でプロジェクトのフォルダを指定します
-   - Git Bash では `-w` のパスが書き換えられてしまうので、先頭に `MSYS_NO_PATHCONV=1 ` を付けます
-
-クラス名を探す場所は `tailwind/input.css` の `@source` で指定しています（`fuel/app/views`、`public/assets/js`、`fuel/app/config/kanban.php`）。
-
-### テスト（PHPUnit）
-テストは `php oil test` で実行します。PHPUnit 5.7 は appコンテナのイメージに入っています（`docker/Dockerfile`）。FuelPHP 1.8 の `TestCase` が `PHPUnit_Framework_TestCase` を継承しているため、それがある5系を使います。テストは `fuel/app/tests/` に置き、`fuel/app/phpunit.xml` の設定でアプリのテストだけを実行します。
+## テスト（PHPUnit）
+テストは `php oil test` で実行します。
 
 以下のコマンドは `docker` ディレクトリで実行します。Git Bash では先頭に `MSYS_NO_PATHCONV=1 ` を付けます。
 
-1. **appコンテナを作り直す**（PHPUnit が入る前にコンテナを作った人だけ。`docker compose exec app phpunit --version` で確認できます）
-   ```bash
-   docker compose build app
-   docker compose up -d app
-   ```
-
-2. **テスト用DBを作る**（初回だけ）
-   テストは `FUEL_ENV=test` で動き、`fuel/app/config/test/db.php` のテスト用DB `fuelphp_test` に接続します。開発用DBのデータを消さないよう、別のDBにしています。
+1. **テスト用DBを作る**
    ```bash
    docker compose exec db mysql -uroot -proot -e "CREATE DATABASE IF NOT EXISTS fuelphp_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
    ```
 
-3. **テスト用DBにテーブルを作る**（初回と、マイグレーションを追加したとき）
+2. **テスト用DBにテーブルを作る**
    ```bash
    docker compose exec -e FUEL_ENV=test -w /var/www/html/my_fuel_project app php oil refine migrate
    ```
 
-4. **テストを実行する**
+3. **テストを実行する**
    ```bash
    docker compose exec -w /var/www/html/my_fuel_project app php oil test
    ```
-   最後に `OK (... tests, ... assertions)` と出れば成功です。失敗やエラーになったテストがあると、終了コードが0以外になります。
-
-## PHP周りのバージョン
-- **PHP**: 7.3
-- **FuelPHP**: 1.8
+   最後に `OK (... tests, ... assertions)` と出れば成功です。
 
 ## ログについて
 - **アクセスログ**: Dockerのコンテナのログ
@@ -105,18 +143,14 @@ Dockerの基本的な概念については、以下のリンクを参考にし�
   - 年月日ごとにログが管理されている
   - tail -f {見たいログファイル}でログを出力
 
-## MySQLコンテナ設定
-このプロジェクトには、MySQLを使用するDBコンテナが含まれています。設定は以下の通りです。
-
-- **MySQLバージョン**: 8.0
-- **ポート**: `3306`
-- **環境変数**:
-  - `MYSQL_ROOT_PASSWORD`: root
-  - `MYSQL_DATABASE`: fuelphp
-
-### アクセス情報
+## MySQL の接続情報
 - **ホスト**: `localhost`
-- **ポート**: `3306`（`compose.noport.yml` を足して起動した場合は、PCからはつなげません）
+- **ポート**: `3306`
 - **ユーザー名**: `root`
 - **パスワード**: `root`
-- **データベース名**: `fuelphp`（テスト用は `fuelphp_test`）
+- **データベース名**: `fuelphp`
+
+## ライセンス表記
+- **knockout.js 3.5.1**（`public/assets/js/knockout-3.5.1.js`）：MIT License
+- **Tailwind CSS**（ビルド結果の `public/assets/css/app.css`）：MIT License
+- **Feather Icons**：鉛筆（編集）と警告の三角のアイコンは、Feather Icons（https://feathericons.com 、MIT License）の形を元にしています
