@@ -25,6 +25,30 @@ abstract class Controller_Api_Base extends Controller_Rest
 	}
 
 	/**
+	 * Controller_Rest::router() は引数の数を確かめずにアクションを呼ぶので、id のない URL（api/cards など）が
+	 * ArgumentCountError で500になる。ほかのコントローラで Request::execute() がするのと同じく404にする
+	 *
+	 * @param  string $resource
+	 * @param  array  $arguments
+	 * @return mixed
+	 * @throws HttpJsonException
+	 */
+	public function router($resource, $arguments)
+	{
+		// 親の router() と同じ順でメソッドを選ぶ
+		$method = strtolower(\Input::method()).'_'.$resource;
+		method_exists($this, $method) or $method = 'action_'.$resource;
+
+		if (method_exists($this, $method)
+			and count($arguments) < (new ReflectionMethod($this, $method))->getNumberOfRequiredParameters())
+		{
+			throw new HttpJsonException(404, '見つかりません');
+		}
+
+		return parent::router($resource, $arguments);
+	}
+
+	/**
 	 * 画面は文字列か数値しか送らない。配列などを (string) にすると Notice、本文がオブジェクトでないと
 	 * Input::json() の中で Warning になり、どちらも500になるので、Validation に渡す前に422にする
 	 *

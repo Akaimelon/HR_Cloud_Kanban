@@ -4,6 +4,7 @@
  * API（JSON）のテスト。
  * 画面が送らない形の本文：配列などを文字列として扱うと Notice・Warning になり500になっていたので、422になることを確かめる。
  * カードの操作：画面の見出しにボードの更新日時を出すので、どの操作でもその値を返すことを確かめる。
+ * id のない URL：Controller_Rest が引数の数を確かめず500になっていたので、404になることを確かめる。
  *
  * @group App
  */
@@ -86,6 +87,37 @@ class Test_Controller_Api extends TestCase
 	}
 
 	/**
+	 * Controller_Rest は引数の数を確かめずにアクションを呼ぶので、id のない URL が500になっていた
+	 *
+	 * @dataProvider provider_idのないURL
+	 */
+	public function test_idのないURLは404($method, $uri)
+	{
+		$this->assertSame(404, $this->send_json($method, $uri, '{}'));
+	}
+
+	public function provider_idのないURL()
+	{
+		return array(
+			array('GET', 'api/cards'),
+			array('POST', 'api/cards'),
+			array('PUT', 'api/cards/item'),
+			array('DELETE', 'api/cards/item'),
+			array('PUT', 'api/cards/move'),
+			array('PUT', 'api/boards/item'),
+			array('DELETE', 'api/boards/item'),
+		);
+	}
+
+	/**
+	 * router() で引数の数を確かめるのはメソッドがあるときだけで、ないメソッドは親に任せて405にする
+	 */
+	public function test_ないメソッドは405()
+	{
+		$this->assertSame(405, $this->send_json('PATCH', 'api/cards/'.$this->card_id, '{}'));
+	}
+
+	/**
 	 * カードを操作するとボードの更新日時も変わる。画面の見出しにブラウザの時計ではなくその値を出せるよう、
 	 * どの操作でもボードの updated_at を返すことを確かめる
 	 */
@@ -134,6 +166,7 @@ class Test_Controller_Api extends TestCase
 	protected function send_json_response($method, $uri, $body)
 	{
 		static::forget_request_state($body);
+		$active = Request::active();
 
 		try
 		{
@@ -145,6 +178,9 @@ class Test_Controller_Api extends TestCase
 		}
 		finally
 		{
+			// execute() は \Error で抜けると処理中のリクエストを戻さない。テストが \Error で落ちたとき、
+			// 後のテストの Input::method() がこの $method を返して巻き添えで落ちないようにするため
+			Request::active($active);
 			static::forget_request_state(null);
 		}
 	}
