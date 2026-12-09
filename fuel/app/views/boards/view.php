@@ -69,7 +69,11 @@
 			<?php foreach ($statuses as $status): ?>
 				<section aria-label="<?php echo $status['title']; ?>" data-status-id="<?php echo $status['id']; ?>"
 					data-bind="with: columns[<?php echo $status['id']; ?>]">
-					<div class="flex min-h-[560px] flex-col gap-2.5 rounded-xl border border-line bg-column p-3">
+					<?php // カードの上だけでなく列の空いているところにも落とせるよう、列の全体でドロップを受ける。
+						// dragenter も取り消すのは、別の要素に入ってすぐ離すと、次の dragover が来る前で drop が起きないため ?>
+					<div data-bind="event: { dragenter: $root.dragOver, dragover: $root.dragOver, dragleave: $root.dragLeave, drop: $root.drop },
+							css: { 'border-primary-line bg-primary-tint': $root.isDropColumn($data), 'border-line bg-column': !$root.isDropColumn($data) }"
+						class="flex min-h-[560px] flex-col gap-2.5 rounded-xl border p-3 transition-colors">
 						<div class="flex items-center justify-between px-1 pt-0.5 pb-1">
 							<h2 class="m-0 flex items-center gap-2 text-sm font-bold <?php echo $status['heading']; ?>">
 								<span aria-hidden="true" class="inline-block size-2.5 rounded-full <?php echo $status['dot']; ?>"></span><?php echo $status['title']; ?>
@@ -79,7 +83,14 @@
 						</div>
 
 						<ul data-bind="foreach: cards" class="m-0 flex list-none flex-col gap-2.5 p-0">
-							<li class="flex flex-col gap-1.5 rounded-[10px] border border-line bg-white px-3 pt-3 pb-2.5 shadow-[0_1px_2px_rgba(16,24,40,0.06)]">
+							<li data-bind="attr: { draggable: $root.saving() ? 'false' : 'true' },
+									event: { dragstart: $root.dragStart, dragend: $root.dragEnd },
+									css: {
+										'opacity-40': $root.draggingCard() === $data,
+										'before:absolute before:inset-x-0 before:-top-[7px] before:h-[3px] before:rounded before:bg-primary': $root.isDropAt($parent, $index()),
+										'after:absolute after:inset-x-0 after:-bottom-[7px] after:h-[3px] after:rounded after:bg-primary': $index() === $parent.cards().length - 1 && $root.isDropAt($parent, $index() + 1)
+									}"
+								class="relative flex cursor-grab flex-col gap-1.5 rounded-[10px] border border-line bg-white px-3 pt-3 pb-2.5 shadow-[0_1px_2px_rgba(16,24,40,0.06)]">
 								<div class="flex items-start justify-between gap-2">
 									<h3 data-bind="text: title" class="m-0 text-sm leading-[1.45] font-bold break-all"></h3>
 									<button type="button" data-bind="click: $root.openEdit, disable: $root.saving, attr: { 'aria-label': title() + ' を編集' }"
@@ -94,6 +105,9 @@
 								</div>
 							</li>
 						</ul>
+
+						<div data-bind="visible: $root.loaded() && cards().length === 0" style="display: none;"
+							class="rounded-[10px] border-[1.5px] border-dashed border-faint px-3 py-[22px] text-center text-[12.5px] text-muted">ここにカードをドロップ</div>
 
 						<?php // 上部の「カードを追加」と同じく、読み込みに成功するまで押せなくする ?>
 						<button type="button" data-bind="click: $root.openCreate, disable: $root.saving() || !$root.loaded()"

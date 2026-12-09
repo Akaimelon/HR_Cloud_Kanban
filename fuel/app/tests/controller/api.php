@@ -80,15 +80,21 @@ class Test_Controller_Api extends TestCase
 		$this->assertSame(422, $this->send_json('PUT', 'api/cards/'.$this->card_id, '{"title":["x"]}'));
 	}
 
+	public function test_カード移動で位置が配列なら422()
+	{
+		$this->assertSame(422, $this->send_json('PUT', 'api/cards/'.$this->card_id.'/move', '{"status_id":1,"sort_order":[0]}'));
+	}
+
 	/**
 	 * カードを操作するとボードの更新日時も変わる。画面の見出しにブラウザの時計ではなくその値を出せるよう、
 	 * どの操作でもボードの updated_at を返すことを確かめる
 	 */
-	public function test_カードの作成・編集・削除はボードの更新日時を返す()
+	public function test_カードの作成・編集・移動・削除はボードの更新日時を返す()
 	{
 		$requests = array(
 			array('POST', 'api/boards/'.$this->board_id.'/cards', '{"title":"応募者","memo":"","status_id":1}', 201),
 			array('PUT', 'api/cards/'.$this->card_id, '{"title":"応募者","memo":""}', 200),
+			array('PUT', 'api/cards/'.$this->card_id.'/move', '{"status_id":2,"sort_order":0}', 200),
 			array('DELETE', 'api/cards/'.$this->card_id, '', 200),
 		);
 
